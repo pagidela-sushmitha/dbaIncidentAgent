@@ -325,7 +325,7 @@ class GraphTest(unittest.TestCase):
         self.assertFalse(investigator.calls)
         self.assertFalse(planner.calls)
         self.assertFalse(agent.reporter.calls)
-        self.assertEqual(report_parts(state)[0], "Incident escalated. Reason: Outside PostgreSQL/MySQL scope.")
+        self.assertIn("Escalation reason: Outside PostgreSQL/MySQL scope.", report_parts(state)[0])
         self.assertFalse(state["executed"])
 
     def test_no_relevant_runbook_escalates(self):
@@ -353,10 +353,14 @@ class GraphTest(unittest.TestCase):
         state_store.load_scenario("mongodb_alert")
         reopened = self.agent(investigator=FakeLLM(AssertionError("Do not investigate again")),
                               planner=FakeLLM(AssertionError("Do not plan again")))
-        restored, waiting = reopened.start_incident("disk_full_inactive_slot")
+        restored, waiting = reopened.get_incident("disk_full_inactive_slot")
         self.assertTrue(waiting)
         self.assertEqual(restored["findings"], before["findings"])
         self.assertEqual(restored["plan"], before["plan"])
+        snapshot = reopened.graph.get_state(reopened._config("disk_full_inactive_slot"))
+        payload = snapshot.tasks[0].interrupts[0].value
+        self.assertEqual(restored["plan"], payload["plan"])
+        self.assertEqual(restored["blocked_actions"], payload["blocked_actions"])
         state, waiting = reopened.resume_incident("disk_full_inactive_slot", {"0": "approve"})
         self.assertFalse(waiting)
         self.assertEqual(state["outcome"], "resolved")
@@ -541,7 +545,7 @@ class GraphTest(unittest.TestCase):
         sent = reporter.calls[0][-1].content
         self.assertEqual(sent, reporter.calls[1][-1].content)
         facts = json.loads(sent)
-        self.assertEqual(set(facts), {"alert", "outcome", "tool_results", "cited_evidence",
+        self.assertEqual(set(facts), {"alert", "root_cause", "outcome", "tool_results", "cited_evidence",
                                      "approved", "rejected", "blocked", "executed", "before_after_metrics",
                                      "ticket_id", "failed_tools", "escalation_reason"})
         self.assertEqual(facts["tool_results"], state["findings"])
@@ -568,7 +572,12 @@ class GraphTest(unittest.TestCase):
                 thread_id = f"report-{index}"
                 agent.start_incident("disk_full_inactive_slot", thread_id=thread_id)
                 state, _ = agent.resume_incident(thread_id, {"0": "approve"})
-                self.assertEqual(report_parts(state)[0], "Incident resolved.")
+                narrative = report_parts(state)[0]
+                self.assertIn("Alert:", narrative)
+                self.assertIn("Root cause:", narrative)
+                self.assertIn("Executed actions:", narrative)
+                self.assertIn(" → ", narrative)
+                self.assertIn("Ticket ID: INC-1", narrative)
                 self.assertEqual(len(reporter.calls), 2)
 
     def test_timing_separates_both_approval_pauses_from_agent_work(self):

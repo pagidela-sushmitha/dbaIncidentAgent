@@ -679,7 +679,7 @@ class IncidentAgent:
         findings = state["findings"]
         evidence = state["plan"].get("evidence") if not state.get("model_error") else None
         facts = {
-            "alert": state["alert"], "outcome": state["outcome"], "tool_results": findings,
+            "alert": state["alert"], "root_cause": state["plan"].get("root_cause", "Unconfirmed"), "outcome": state["outcome"], "tool_results": findings,
             "cited_evidence": evidence or [
                 {"claim": f"{f['tool']}({_json(f['args'])}): {_json(f['result'])}", "citation": f["citation"]}
                 for f in findings],
@@ -689,9 +689,16 @@ class IncidentAgent:
             "failed_tools": state["failed_tools"], "escalation_reason": state.get("escalation_reason", ""),
         }
         reason = facts["escalation_reason"]
-        narrative = f"Incident {state['outcome']}."
+        alert = facts["alert"]
+        actions = ", ".join(f"{a.get('action', 'Unknown')} on {a.get('target', 'Unknown')} ({'succeeded' if a.get('ok') else 'failed'})" for a in facts["executed"]) or "None"
+        metrics = facts["before_after_metrics"] or {}
+        narrative = (f"Alert: {alert.get('name', 'Unknown')} on {alert.get('cluster', 'Unknown')}.\n"
+                     f"Root cause: {facts['root_cause']}.\n"
+                     f"Executed actions: {actions}.\n"
+                     f"Metrics: {_json(metrics.get('before', {}))} → {_json(metrics.get('after', {}))}.\n"
+                     f"Ticket ID: {facts['ticket_id'] or 'Not available'}.")
         if reason:
-            narrative += f" Reason: {reason.rstrip('.')}."
+            narrative += f"\nEscalation reason: {reason.rstrip('.' )}."
         if reason != OUTSIDE_SCOPE and not state.get("model_error"):
             facts_text = _json(facts)
             for instructions in (prompts.REPORT, prompts.REPORT + "\n" + prompts.REPORT_RETRY):
@@ -720,7 +727,14 @@ class IncidentAgent:
     def _result(self, thread_id):
         snapshot = self.graph.get_state(self._config(thread_id))
         waiting = bool(snapshot.next and any(task.interrupts for task in snapshot.tasks))
-        return dict(snapshot.values), waiting
+        state = dict(snapshot.values)
+        if waiting:
+            payload = next((item.value for task in snapshot.tasks for item in task.interrupts
+                            if isinstance(item.value, dict)), {})
+            for key in ("plan", "blocked_actions", "replans"):
+                if key in payload:
+                    state[key] = payload[key]
+        return state, waiting
 
     def start_incident(self, incident_id, *, thread_id=None):
         with self.lock:
