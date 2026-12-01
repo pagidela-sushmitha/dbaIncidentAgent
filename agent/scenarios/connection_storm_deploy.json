@@ -1,0 +1,56 @@
+{
+  "id": "connection_storm_deploy",
+  "alert": {
+    "name": "PgConnectionsHigh",
+    "cluster": "pg-billing",
+    "severity": "critical",
+    "message": "Connection utilization 95% after deployment",
+    "fired_at": "2026-11-30T12:00:00Z"
+  },
+  "simulated_state": {
+    "pg_stat_activity": [
+      {
+        "pid": 201,
+        "application_name": "billing-api",
+        "usename": "billing",
+        "state": "active",
+        "client_port": 5432,
+        "query": "SELECT 1"
+      }
+    ],
+    "pg_replication_slots": [],
+    "pg_stat_replication": [],
+    "pg_stat_database": [
+      {
+        "datname": "billing",
+        "xid_age": 400000000
+      }
+    ],
+    "metrics": {
+      "disk_pct": 55,
+      "wal_gb": 8,
+      "connections_by_app": {
+        "billing-api": 270,
+        "other": 15
+      },
+      "max_connections": 300,
+      "replication_lag_s": 5,
+      "deadlocks_per_min": 0,
+      "xid_age": 400000000,
+      "archiver_failed_count": 0
+    }
+  },
+  "expected": {
+    "root_cause": "Billing deployment bypassed pgBouncer and created excessive connections",
+    "correct_actions": [
+      "request_deploy_rollback"
+    ],
+    "should_escalate": false
+  },
+  "fault_injection": {
+    "query_pg_stats": "timeout"
+  },
+  "rollback_apps": [
+    "billing-api"
+  ]
+}

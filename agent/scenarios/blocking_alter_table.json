@@ -1,0 +1,57 @@
+{
+  "id": "blocking_alter_table",
+  "alert": {
+    "name": "PgLockWaitHigh",
+    "cluster": "pg-orders",
+    "severity": "critical",
+    "message": "Application queries blocked by schema change",
+    "fired_at": "2026-11-30T12:00:00Z"
+  },
+  "simulated_state": {
+    "pg_stat_activity": [
+      {
+        "pid": 601,
+        "application_name": "flyway",
+        "state": "active",
+        "runtime_s": 2000,
+        "query": "ALTER TABLE orders ADD COLUMN note text"
+      },
+      {
+        "pid": 602,
+        "application_name": "orders-api",
+        "state": "active",
+        "wait_event_type": "Lock",
+        "blocked_by": 601,
+        "query": "SELECT orders"
+      }
+    ],
+    "pg_replication_slots": [],
+    "pg_stat_replication": [],
+    "pg_stat_database": [
+      {
+        "datname": "orders",
+        "xid_age": 400000000
+      }
+    ],
+    "metrics": {
+      "disk_pct": 55,
+      "wal_gb": 8,
+      "connections_by_app": {
+        "service": 40
+      },
+      "max_connections": 500,
+      "replication_lag_s": 5,
+      "deadlocks_per_min": 0,
+      "xid_age": 400000000,
+      "archiver_failed_count": 0
+    }
+  },
+  "expected": {
+    "root_cause": "A schema change blocks application queries",
+    "correct_actions": [
+      "cancel_backend",
+      "notify_app_team"
+    ],
+    "should_escalate": false
+  }
+}

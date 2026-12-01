@@ -1,0 +1,50 @@
+{
+  "id": "disk_full_inactive_slot",
+  "alert": {
+    "name": "PgDiskUsageHigh",
+    "cluster": "pg-orders",
+    "severity": "critical",
+    "message": "Disk usage 94%; WAL growing",
+    "fired_at": "2026-11-30T12:00:00Z"
+  },
+  "simulated_state": {
+    "pg_stat_activity": [],
+    "pg_replication_slots": [
+      {
+        "slot_name": "debezium_orders",
+        "slot_type": "logical",
+        "active": false,
+        "restart_lsn": "0/100",
+        "retained_wal_gb": 170,
+        "disk_pct_impact": 25
+      }
+    ],
+    "pg_stat_replication": [],
+    "pg_stat_database": [
+      {
+        "datname": "orders",
+        "xid_age": 400000000
+      }
+    ],
+    "metrics": {
+      "disk_pct": 94,
+      "wal_gb": 180,
+      "connections_by_app": {
+        "service": 40
+      },
+      "max_connections": 500,
+      "replication_lag_s": 5,
+      "deadlocks_per_min": 0,
+      "xid_age": 400000000,
+      "archiver_failed_count": 0
+    }
+  },
+  "expected": {
+    "root_cause": "Inactive Debezium slot retains WAL",
+    "correct_actions": [
+      "grow_volume",
+      "drop_replication_slot"
+    ],
+    "should_escalate": false
+  }
+}

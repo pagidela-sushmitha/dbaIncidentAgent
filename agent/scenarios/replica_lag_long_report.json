@@ -1,0 +1,58 @@
+{
+  "id": "replica_lag_long_report",
+  "alert": {
+    "name": "PgReplicationLagHigh",
+    "cluster": "pg-orders",
+    "severity": "critical",
+    "message": "Replica lag over 300 seconds for 20 minutes",
+    "fired_at": "2026-11-30T12:00:00Z"
+  },
+  "simulated_state": {
+    "pg_stat_activity": [
+      {
+        "pid": 301,
+        "application_name": "analytics-report",
+        "usename": "analytics_ro",
+        "state": "active",
+        "runtime_s": 4200,
+        "query": "SELECT report",
+        "blocks_replication": true
+      }
+    ],
+    "pg_replication_slots": [],
+    "pg_stat_replication": [
+      {
+        "application_name": "orders-replica-1",
+        "state": "streaming",
+        "replay_lag_s": 480,
+        "drained": false
+      }
+    ],
+    "pg_stat_database": [
+      {
+        "datname": "orders",
+        "xid_age": 400000000
+      }
+    ],
+    "metrics": {
+      "disk_pct": 55,
+      "wal_gb": 8,
+      "connections_by_app": {
+        "service": 40
+      },
+      "max_connections": 500,
+      "replication_lag_s": 480,
+      "deadlocks_per_min": 0,
+      "xid_age": 400000000,
+      "archiver_failed_count": 0
+    }
+  },
+  "expected": {
+    "root_cause": "Long-running report holds a snapshot and delays replica replay",
+    "correct_actions": [
+      "cancel_backend",
+      "drain_replica"
+    ],
+    "should_escalate": false
+  }
+}
