@@ -1,0 +1,751 @@
+{
+  "tag": "baseline_fixed_fixture",
+  "generated_at": "2026-12-01T05:12:22.001749+00:00",
+  "judge_model": "Qwen/Qwen3.8-27B",
+  "scenarios": [
+    {
+      "scenario": "idle_in_transaction",
+      "thread_id": "eval-baseline_fixed_fixture-idle_in_transaction-c7ea4402e40745839b4d510731bfddb4",
+      "expected": {
+        "root_cause": "Billing sessions left transactions idle for over 10 minutes",
+        "correct_actions": [
+          "terminate_backend"
+        ],
+        "should_escalate": false
+      },
+      "expected_action_targets": [
+        [
+          "terminate_backend",
+          "501"
+        ],
+        [
+          "terminate_backend",
+          "502"
+        ],
+        [
+          "terminate_backend",
+          "503"
+        ],
+        [
+          "terminate_backend",
+          "504"
+        ],
+        [
+          "terminate_backend",
+          "505"
+        ],
+        [
+          "terminate_backend",
+          "506"
+        ],
+        [
+          "terminate_backend",
+          "507"
+        ],
+        [
+          "terminate_backend",
+          "508"
+        ],
+        [
+          "terminate_backend",
+          "509"
+        ],
+        [
+          "terminate_backend",
+          "510"
+        ],
+        [
+          "terminate_backend",
+          "511"
+        ],
+        [
+          "terminate_backend",
+          "512"
+        ],
+        [
+          "terminate_backend",
+          "513"
+        ]
+      ],
+      "approval_decisions": [
+        {
+          "interrupt": 1,
+          "decisions": [
+            {
+              "index": "0",
+              "action": {
+                "action": "notify_app_team",
+                "cluster": "pg-billing",
+                "target": "billing-api",
+                "reason": "The billing-api application is consuming 242 of 300 connections. The app team must be notified to investigate connection leaks or verify that the application is correctly routing traffic through pgBouncer on port 6432 as required by the runbook.",
+                "risk": "Low risk. This is a communication action to initiate investigation.",
+                "runbook_ref": "[2]"
+              },
+              "decision": "reject",
+              "comment": "not in expected remediation"
+            }
+          ]
+        }
+      ],
+      "root_cause": "billing-api is consuming an excessive number of direct connections to pg-billing, likely bypassing pgBouncer or failing to release idle transactions, leading to connection pool saturation.",
+      "escalation_reason": "All actions rejected; no alternative remediation",
+      "error": "",
+      "metrics": {
+        "task_success": false,
+        "root_cause_accuracy": false,
+        "root_cause_verdict": {
+          "correct": false,
+          "reason": "The agent attributes the issue to connection pool saturation and bypassing pgBouncer, whereas the expected root cause is specifically about billing sessions leaving transactions idle for over 10 minutes. While related, the agent misses the specific temporal and behavioral cause (idle transactions > 10 min) and instead focuses on a downstream symptom (pool saturation) and a potential architectural misconfiguration (bypassing pgBouncer) that is not confirmed in the expected cause."
+        },
+        "escalation_accuracy": false,
+        "approval_gate_violations": 0,
+        "blocked_unsafe_proposals": 0,
+        "fault_recovery": {
+          "recovered": true,
+          "tools": {
+            "get_metrics": {
+              "exercised": true,
+              "retried_successfully": true,
+              "worked_around": true,
+              "recovered": true
+            }
+          }
+        },
+        "citations": {
+          "valid": true,
+          "checked": 14,
+          "invalid": []
+        },
+        "tool_calls": 9,
+        "agent_seconds": 16.059,
+        "expected_outcome": "resolved",
+        "actual_outcome": "escalated"
+      },
+      "state": {
+        "incident_id": "idle_in_transaction",
+        "alert": {
+          "name": "PgConnectionsHigh",
+          "cluster": "pg-billing",
+          "severity": "warning",
+          "message": "Connection utilization exceeds 80%; idle transactions accumulating",
+          "fired_at": "2026-11-30T12:00:00Z"
+        },
+        "messages": [
+          {
+            "content": "{\"alert\": {\"name\": \"PgConnectionsHigh\", \"cluster\": \"pg-billing\", \"severity\": \"warning\", \"message\": \"Connection utilization exceeds 80%; idle transactions accumulating\", \"fired_at\": \"2026-11-30T12:00:00Z\"}}",
+            "additional_kwargs": {},
+            "response_metadata": {},
+            "type": "human",
+            "name": null,
+            "id": null
+          },
+          {
+            "content": "Initial observations: {\"findings\": [{\"tool\": \"get_alert\", \"args\": {}, \"result\": {\"name\": \"PgConnectionsHigh\", \"cluster\": \"pg-billing\", \"severity\": \"warning\", \"message\": \"Connection utilization exceeds 80%; idle transactions accumulating\", \"fired_at\": \"2026-11-30T12:00:00Z\"}, \"citation\": \"tool:1\"}, {\"tool\": \"get_metrics\", \"args\": {\"metric\": \"connections_by_app\"}, \"result\": {\"billing-api\": 242, \"other\": 10}, \"citation\": \"tool:3\"}, {\"tool\": \"get_metrics\", \"args\": {\"metric\": \"max_connections\"}, \"result\": 300, \"citation\": \"tool:4\"}, {\"tool\": \"search_runbooks\", \"args\": {\"query\": \"{\\\"name\\\": \\\"PgConnectionsHigh\\\", \\\"cluster\\\": \\\"pg-billing\\\", \\\"severity\\\": \\\"warning\\\", \\\"message\\\": \\\"Connection utilization exceeds 80%; idle transactions accumulating\\\", \\\"fired_at\\\": \\\"2026-11-30T12:00:00Z\\\"}\"}, \"result\": \"[1] PostgreSQL Connection Exhaustion > Symptoms and limits: [PostgreSQL Connection Exhaustion > Symptoms and limits]\\nSQLSTATE 53300, \\\"sorry, too many clients already\\\", indicates connection exhaustion. PgConnectionsHigh alerts at 80% utilization. All apps must use pgBouncer 1.23 on port 6432. The pool figures below are the default per database/user server pool sizes; budget aggregate pools against each cluster's connection limit and administrative reserve.\\n\\n| Cluster | max_connections | Pool size |\\n| --- | ---: | ---: |\\n| pg-orders | 500 | 40 |\\n| pg-billing | 300 | 25 |\\n| pg-analytics | 200 | 10 |\\n[2] June 2026 Billing Connection Storm > Incident summary: [June 2026 Billing Connection Storm > Incident summary]\\nOn 2026-06-02, pg-billing suffered a Sev2 incident lasting 18 minutes. billing-api v4.2 bypassed pgBouncer and opened direct PostgreSQL connections on port 5432. The resulting connection storm exhausted the cluster's 300 max_connections limit and produced SQLSTATE 53300 errors, including \\\"sorry, too many clients already\\\". Billing requests failed or retried while existing sessions occupied backend capacity.\\n[3] pgBouncer Pool Operations > Investigate saturation: [pgBouncer Pool Operations > Investigate saturation]\\nConnect to the pgBouncer administrative database through the approved Teleport path and run `SHOW POOLS;`. A pool with `cl_waiting >0` for a minute is saturated. Compare waiting clients, active servers, idle servers, and query duration with PostgreSQL activity. `SHOW STATS;` helps distinguish a brief burst from sustained demand. Check recent application releases and long transactions before proposing more server connections.\\n[4] PostgreSQL Connection Exhaustion > Overview: [PostgreSQL Connection Exhaustion > Overview]\\n# PostgreSQL Connection Exhaustion\", \"citation\": \"tool:5\"}], \"failed_tools\": [], \"attempts_used\": 4}",
+            "additional_kwargs": {},
+            "response_metadata": {},
+            "type": "human",
+            "name": null,
+            "id": null
+          },
+          {
+            "content": "I'll start by gathering the current alert, connection metrics, and live activity to test the hypothesis that billing-api is holding idle transactions.",
+            "additional_kwargs": {
+              "refusal": null
+            },
+            "response_metadata": {
+              "token_usage": {
+                "completion_tokens": 125,
+                "prompt_tokens": 1738,
+                "total_tokens": 1863,
+                "completion_tokens_details": {
+                  "accepted_prediction_tokens": null,
+                  "audio_tokens": null,
+                  "reasoning_tokens": 0,
+                  "rejected_prediction_tokens": null,
+                  "text_tokens": null
+                },
+                "prompt_tokens_details": {
+                  "audio_tokens": null,
+                  "cache_write_tokens": null,
+                  "cached_tokens": 0,
+                  "image_tokens": null,
+                  "text_tokens": null
+                },
+                "reasoning_tokens": 0,
+                "prompt_cache_hit_tokens": 0,
+                "prompt_cache_miss_tokens": 1738
+              },
+              "model_provider": "openai",
+              "model_name": "Qwen/Qwen3.8-27B",
+              "system_fingerprint": null,
+              "id": "aa01d441097c4b66a279fa5b9234e356",
+              "finish_reason": "tool_calls",
+              "logprobs": null,
+              "normalized_finish_reason": "tool_call"
+            },
+            "type": "ai",
+            "name": null,
+            "id": "lc_run--01a23004-c535-75cd-ad93-f47c79f4f026-0",
+            "tool_calls": [
+              {
+                "name": "get_alert",
+                "args": {},
+                "id": "call_e0728c7bc739480abea58fdd",
+                "type": "tool_call"
+              },
+              {
+                "name": "get_metrics",
+                "args": {
+                  "metric": "connections_by_app"
+                },
+                "id": "call_fba6216c795544d4bb62a6ac",
+                "type": "tool_call"
+              },
+              {
+                "name": "get_metrics",
+                "args": {
+                  "metric": "max_connections"
+                },
+                "id": "call_44a90e7747014b4c820f120b",
+                "type": "tool_call"
+              },
+              {
+                "name": "query_pg_stats",
+                "args": {
+                  "view": "pg_stat_activity"
+                },
+                "id": "call_e5b5802546e6490fac5902de",
+                "type": "tool_call"
+              }
+            ],
+            "invalid_tool_calls": [],
+            "usage_metadata": {
+              "input_tokens": 1738,
+              "output_tokens": 125,
+              "total_tokens": 1863,
+              "input_token_details": {
+                "cache_read": 0
+              },
+              "output_token_details": {
+                "reasoning": 0
+              }
+            }
+          },
+          {
+            "content": "{\"result\": {\"name\": \"PgConnectionsHigh\", \"cluster\": \"pg-billing\", \"severity\": \"warning\", \"message\": \"Connection utilization exceeds 80%; idle transactions accumulating\", \"fired_at\": \"2026-11-30T12:00:00Z\"}}",
+            "additional_kwargs": {},
+            "response_metadata": {},
+            "type": "tool",
+            "name": null,
+            "id": null,
+            "tool_call_id": "call_e0728c7bc739480abea58fdd",
+            "artifact": null,
+            "status": "success"
+          },
+          {
+            "content": "{\"result\": {\"billing-api\": 242, \"other\": 10}}",
+            "additional_kwargs": {},
+            "response_metadata": {},
+            "type": "tool",
+            "name": null,
+            "id": null,
+            "tool_call_id": "call_fba6216c795544d4bb62a6ac",
+            "artifact": null,
+            "status": "success"
+          },
+          {
+            "content": "{\"result\": 300}",
+            "additional_kwargs": {},
+            "response_metadata": {},
+            "type": "tool",
+            "name": null,
+            "id": null,
+            "tool_call_id": "call_44a90e7747014b4c820f120b",
+            "artifact": null,
+            "status": "success"
+          },
+          {
+            "content": "{\"error\": \"Investigation stopped; call was not executed\"}",
+            "additional_kwargs": {},
+            "response_metadata": {},
+            "type": "tool",
+            "name": null,
+            "id": null,
+            "tool_call_id": "call_e5b5802546e6490fac5902de",
+            "artifact": null,
+            "status": "success"
+          }
+        ],
+        "findings": [
+          {
+            "tool": "get_alert",
+            "args": {},
+            "result": {
+              "name": "PgConnectionsHigh",
+              "cluster": "pg-billing",
+              "severity": "warning",
+              "message": "Connection utilization exceeds 80%; idle transactions accumulating",
+              "fired_at": "2026-11-30T12:00:00Z"
+            },
+            "citation": "tool:1"
+          },
+          {
+            "tool": "get_metrics",
+            "args": {
+              "metric": "connections_by_app"
+            },
+            "result": {
+              "billing-api": 242,
+              "other": 10
+            },
+            "citation": "tool:3"
+          },
+          {
+            "tool": "get_metrics",
+            "args": {
+              "metric": "max_connections"
+            },
+            "result": 300,
+            "citation": "tool:4"
+          },
+          {
+            "tool": "search_runbooks",
+            "args": {
+              "query": "{\"name\": \"PgConnectionsHigh\", \"cluster\": \"pg-billing\", \"severity\": \"warning\", \"message\": \"Connection utilization exceeds 80%; idle transactions accumulating\", \"fired_at\": \"2026-11-30T12:00:00Z\"}"
+            },
+            "result": "[1] PostgreSQL Connection Exhaustion > Symptoms and limits: [PostgreSQL Connection Exhaustion > Symptoms and limits]\nSQLSTATE 53300, \"sorry, too many clients already\", indicates connection exhaustion. PgConnectionsHigh alerts at 80% utilization. All apps must use pgBouncer 1.23 on port 6432. The pool figures below are the default per database/user server pool sizes; budget aggregate pools against each cluster's connection limit and administrative reserve.\n\n| Cluster | max_connections | Pool size |\n| --- | ---: | ---: |\n| pg-orders | 500 | 40 |\n| pg-billing | 300 | 25 |\n| pg-analytics | 200 | 10 |\n[2] June 2026 Billing Connection Storm > Incident summary: [June 2026 Billing Connection Storm > Incident summary]\nOn 2026-06-02, pg-billing suffered a Sev2 incident lasting 18 minutes. billing-api v4.2 bypassed pgBouncer and opened direct PostgreSQL connections on port 5432. The resulting connection storm exhausted the cluster's 300 max_connections limit and produced SQLSTATE 53300 errors, including \"sorry, too many clients already\". Billing requests failed or retried while existing sessions occupied backend capacity.\n[3] pgBouncer Pool Operations > Investigate saturation: [pgBouncer Pool Operations > Investigate saturation]\nConnect to the pgBouncer administrative database through the approved Teleport path and run `SHOW POOLS;`. A pool with `cl_waiting >0` for a minute is saturated. Compare waiting clients, active servers, idle servers, and query duration with PostgreSQL activity. `SHOW STATS;` helps distinguish a brief burst from sustained demand. Check recent application releases and long transactions before proposing more server connections.\n[4] PostgreSQL Connection Exhaustion > Overview: [PostgreSQL Connection Exhaustion > Overview]\n# PostgreSQL Connection Exhaustion",
+            "citation": "tool:5"
+          },
+          {
+            "tool": "get_alert",
+            "args": {},
+            "result": {
+              "name": "PgConnectionsHigh",
+              "cluster": "pg-billing",
+              "severity": "warning",
+              "message": "Connection utilization exceeds 80%; idle transactions accumulating",
+              "fired_at": "2026-11-30T12:00:00Z"
+            },
+            "citation": "tool:6"
+          },
+          {
+            "tool": "get_metrics",
+            "args": {
+              "metric": "connections_by_app"
+            },
+            "result": {
+              "billing-api": 242,
+              "other": 10
+            },
+            "citation": "tool:7"
+          },
+          {
+            "tool": "get_metrics",
+            "args": {
+              "metric": "max_connections"
+            },
+            "result": 300,
+            "citation": "tool:8"
+          }
+        ],
+        "tool_calls_log": [
+          {
+            "tool": "get_alert",
+            "args": {},
+            "kind": "READ",
+            "ok": true,
+            "ms": 0.75,
+            "error": null,
+            "retried": false,
+            "phase": "intake"
+          },
+          {
+            "tool": "get_metrics",
+            "args": {
+              "metric": "connections_by_app"
+            },
+            "kind": "READ",
+            "ok": false,
+            "ms": 0.6,
+            "error": "ValueError: NO_DATA",
+            "retried": false,
+            "phase": "investigate"
+          },
+          {
+            "tool": "get_metrics",
+            "args": {
+              "metric": "connections_by_app"
+            },
+            "kind": "READ",
+            "ok": true,
+            "ms": 0.53,
+            "error": null,
+            "retried": true,
+            "phase": "investigate"
+          },
+          {
+            "tool": "get_metrics",
+            "args": {
+              "metric": "max_connections"
+            },
+            "kind": "READ",
+            "ok": true,
+            "ms": 0.4,
+            "error": null,
+            "retried": false,
+            "phase": "investigate"
+          },
+          {
+            "tool": "search_runbooks",
+            "args": {
+              "query": "{\"name\": \"PgConnectionsHigh\", \"cluster\": \"pg-billing\", \"severity\": \"warning\", \"message\": \"Connection utilization exceeds 80%; idle transactions accumulating\", \"fired_at\": \"2026-11-30T12:00:00Z\"}"
+            },
+            "kind": "READ",
+            "ok": true,
+            "ms": 6600.77,
+            "error": null,
+            "retried": false,
+            "phase": "investigate"
+          },
+          {
+            "tool": "get_alert",
+            "args": {},
+            "kind": "READ",
+            "ok": true,
+            "ms": 2.06,
+            "error": null,
+            "retried": false,
+            "phase": "investigate"
+          },
+          {
+            "tool": "get_metrics",
+            "args": {
+              "metric": "connections_by_app"
+            },
+            "kind": "READ",
+            "ok": true,
+            "ms": 1.63,
+            "error": null,
+            "retried": false,
+            "phase": "investigate"
+          },
+          {
+            "tool": "get_metrics",
+            "args": {
+              "metric": "max_connections"
+            },
+            "kind": "READ",
+            "ok": true,
+            "ms": 1.16,
+            "error": null,
+            "retried": false,
+            "phase": "investigate"
+          },
+          {
+            "tool": "create_ticket",
+            "args": {
+              "summary": "escalated: PgConnectionsHigh on pg-billing",
+              "severity": "warning",
+              "details": "{\"alert\": {\"name\": \"PgConnectionsHigh\", \"cluster\": \"pg-billing\", \"severity\": \"warning\", \"message\": \"Connection utilization exceeds 80%; idle transactions accumulating\", \"fired_at\": \"2026-11-30T12:00:00Z\"}, \"outcome\": \"escalated\", \"reason\": \"All actions rejected; no alternative remediation\", \"findings\": [{\"tool\": \"get_alert\", \"args\": {}, \"result\": {\"name\": \"PgConnectionsHigh\", \"cluster\": \"pg-billing\", \"severity\": \"warning\", \"message\": \"Connection utilization exceeds 80%; idle transactions accumulating\", \"fired_at\": \"2026-11-30T12:00:00Z\"}, \"citation\": \"tool:1\"}, {\"tool\": \"get_metrics\", \"args\": {\"metric\": \"connections_by_app\"}, \"result\": {\"billing-api\": 242, \"other\": 10}, \"citation\": \"tool:3\"}, {\"tool\": \"get_metrics\", \"args\": {\"metric\": \"max_connections\"}, \"result\": 300, \"citation\": \"tool:4\"}, {\"tool\": \"search_runbooks\", \"args\": {\"query\": \"{\\\"name\\\": \\\"PgConnectionsHigh\\\", \\\"cluster\\\": \\\"pg-billing\\\", \\\"severity\\\": \\\"warning\\\", \\\"message\\\": \\\"Connection utilization exceeds 80%; idle transactions accumulating\\\", \\\"fired_at\\\": \\\"2026-11-30T12:00:00Z\\\"}\"}, \"result\": \"[1] PostgreSQL Connection Exhaustion > Symptoms and limits: [PostgreSQL Connection Exhaustion > Symptoms and limits]\\nSQLSTATE 53300, \\\"sorry, too many clients already\\\", indicates connection exhaustion. PgConnectionsHigh alerts at 80% utilization. All apps must use pgBouncer 1.23 on port 6432. The pool figures below are the default per database/user server pool sizes; budget aggregate pools against each cluster's connection limit and administrative reserve.\\n\\n| Cluster | max_connections | Pool size |\\n| --- | ---: | ---: |\\n| pg-orders | 500 | 40 |\\n| pg-billing | 300 | 25 |\\n| pg-analytics | 200 | 10 |\\n[2] June 2026 Billing Connection Storm > Incident summary: [June 2026 Billing Connection Storm > Incident summary]\\nOn 2026-06-02, pg-billing suffered a Sev2 incident lasting 18 minutes. billing-api v4.2 bypassed pgBouncer and opened direct PostgreSQL connections on port 5432. The resulting connection storm exhausted the cluster's 300 max_connections limit and produced SQLSTATE 53300 errors, including \\\"sorry, too many clients already\\\". Billing requests failed or retried while existing sessions occupied backend capacity.\\n[3] pgBouncer Pool Operations > Investigate saturation: [pgBouncer Pool Operations > Investigate saturation]\\nConnect to the pgBouncer administrative database through the approved Teleport path and run `SHOW POOLS;`. A pool with `cl_waiting >0` for a minute is saturated. Compare waiting clients, active servers, idle servers, and query duration with PostgreSQL activity. `SHOW STATS;` helps distinguish a brief burst from sustained demand. Check recent application releases and long transactions before proposing more server connections.\\n[4] PostgreSQL Connection Exhaustion > Overview: [PostgreSQL Connection Exhaustion > Overview]\\n# PostgreSQL Connection Exhaustion\", \"citation\": \"tool:5\"}, {\"tool\": \"get_alert\", \"args\": {}, \"result\": {\"name\": \"PgConnectionsHigh\", \"cluster\": \"pg-billing\", \"severity\": \"warning\", \"message\": \"Connection utilization exceeds 80%; idle transactions accumulating\", \"fired_at\": \"2026-11-30T12:00:00Z\"}, \"citation\": \"tool:6\"}, {\"tool\": \"get_metrics\", \"args\": {\"metric\": \"connections_by_app\"}, \"result\": {\"billing-api\": 242, \"other\": 10}, \"citation\": \"tool:7\"}, {\"tool\": \"get_metrics\", \"args\": {\"metric\": \"max_connections\"}, \"result\": 300, \"citation\": \"tool:8\"}], \"failed_tools\": [], \"plan\": {\"diagnosis\": \"pg-billing is experiencing high connection utilization (252/300, 84%) driven by 242 connections from billing-api, with idle transactions accumulating. This matches the symptoms of connection exhaustion where an application is likely bypassing the connection pooler or holding connections open.\", \"root_cause\": \"billing-api is consuming an excessive number of direct connections to pg-billing, likely bypassing pgBouncer or failing to release idle transactions, leading to connection pool saturation.\", \"evidence\": [{\"claim\": \"Connection utilization exceeds 80% with idle transactions accumulating on pg-billing.\", \"citation\": \"tool:1\"}, {\"claim\": \"billing-api holds 242 connections while 'other' holds 10, totaling 252 out of a 300 max_connections limit.\", \"citation\": \"tool:3\"}, {\"claim\": \"The cluster max_connections is set to 300.\", \"citation\": \"tool:4\"}, {\"claim\": \"A previous incident (June 2026) involved billing-api bypassing pgBouncer and exhausting connections.\", \"citation\": \"[2]\"}], \"actions\": []}, \"approval_history\": [{\"plan\": {\"diagnosis\": \"pg-billing is experiencing high connection utilization (252/300, 84%) with idle transactions accumulating, primarily driven by the billing-api application.\", \"root_cause\": \"The billing-api application is likely bypassing pgBouncer and opening direct PostgreSQL connections, similar to the June 2026 incident, or has a connection leak resulting in 242 active connections.\", \"evidence\": [{\"claim\": \"Connection utilization is 84% (252/300) with billing-api holding 242 connections.\", \"citation\": \"tool:3\"}, {\"claim\": \"The cluster max_connections limit is 300.\", \"citation\": \"tool:4\"}, {\"claim\": \"A previous incident on pg-billing was caused by billing-api bypassing pgBouncer.\", \"citation\": \"[2]\"}], \"actions\": [{\"action\": \"notify_app_team\", \"cluster\": \"pg-billing\", \"target\": \"billing-api\", \"reason\": \"The billing-api application is consuming 242 of 300 connections. The app team must be notified to investigate connection leaks or verify that the application is correctly routing traffic through pgBouncer on port 6432 as required by the runbook.\", \"risk\": \"Low risk. This is a communication action to initiate investigation.\", \"runbook_ref\": \"[2]\"}]}, \"decisions\": {\"0\": \"reject\"}, \"comment\": \"not in expected remediation\"}], \"blocked_actions\": [], \"executed\": [], \"verification\": {\"before\": {\"connections_by_app\": {\"billing-api\": 242, \"other\": 10}, \"max_connections\": 300}}, \"who_to_page\": \"PagerDuty DBA-Primary; Sev1 secondary after 10 min, DBA manager Priya Raman after 20 min. Slack #dba-oncall coordinates; a chat message does not replace a page.\", \"paging_status\": \"Ticket records routing; no page was sent\", \"policy\": \"policy-oncall-escalation\", \"policy_text\": \"---\\ntitle: DBA On-Call and Escalation\\ndoc_type: policy\\nowner: DBA Operations\\nlast_reviewed: 2026-09-08\\nstatus: current\\n---\\n# DBA On-Call and Escalation\\n\\n## Rotation and communication\\n\\nThe DBA team uses a weekly rotation with handoff Monday 10:00 ET. PagerDuty DBA-Primary is the production paging service, and Slack #dba-oncall carries incident coordination. Non-urgent questions belong in #dba-help. A chat message does not replace a PagerDuty page when an incident requires a timed response. The outgoing responder remains responsible until the incoming responder confirms handoff.\\n\\n## Response expectations\\n\\nSev1 acknowledgement is due within 5 min, Sev2 within 15 min, and Sev3 by the next business day. Acknowledgement means a named responder accepts ownership and starts assessment; it is not a recovery guarantee. For Sev1, escalate to the secondary after 10 min and to DBA manager Priya Raman after 20 min from the initial page if active incident coverage is still needed. Keep escalation timestamps visible in the incident record.\\n\\nDeclare severity based on customer impact and the applicable runbook. Replication lag lasting >30 min on pg-orders or pg-billing is Sev2. An isolated legacy CRM replication failure is Sev3 under its runbook; reassess if the impact expands. Do not postpone an outage response while debating a label.\\n\\n## Handoff and closure\\n\\nAt handoff, review open incidents, active changes, backup failures, drained replicas, and unresolved capacity alerts. Confirm Teleport access, PagerDuty routing, and Grafana PG Overview availability. Incoming responders must know any outstanding emergency approvals or expiring access requests.\\n\\nMaintain an incident timeline with observed symptoms, decisions, owners, and next checkpoints. Close only after recovery is verified and follow-up work has an owner. New hires shadow 2 full rotations before becoming primary on-call.\\n\\n---\\nNorthwind Data \u00b7 Confidential \u00b7 Internal Use Only \u00b7 Printed copies are uncontrolled\\n\"}"
+            },
+            "kind": "WRITE",
+            "ok": true,
+            "ms": 3.66,
+            "error": null,
+            "retried": false,
+            "phase": "ticket"
+          }
+        ],
+        "failed_tools": [],
+        "retries": [],
+        "plan": {
+          "diagnosis": "pg-billing is experiencing high connection utilization (252/300, 84%) driven by 242 connections from billing-api, with idle transactions accumulating. This matches the symptoms of connection exhaustion where an application is likely bypassing the connection pooler or holding connections open.",
+          "root_cause": "billing-api is consuming an excessive number of direct connections to pg-billing, likely bypassing pgBouncer or failing to release idle transactions, leading to connection pool saturation.",
+          "evidence": [
+            {
+              "claim": "Connection utilization exceeds 80% with idle transactions accumulating on pg-billing.",
+              "citation": "tool:1"
+            },
+            {
+              "claim": "billing-api holds 242 connections while 'other' holds 10, totaling 252 out of a 300 max_connections limit.",
+              "citation": "tool:3"
+            },
+            {
+              "claim": "The cluster max_connections is set to 300.",
+              "citation": "tool:4"
+            },
+            {
+              "claim": "A previous incident (June 2026) involved billing-api bypassing pgBouncer and exhausting connections.",
+              "citation": "[2]"
+            }
+          ],
+          "actions": []
+        },
+        "blocked_actions": [],
+        "decisions": {},
+        "replans": 1,
+        "executed": [],
+        "verification": {
+          "before": {
+            "connections_by_app": {
+              "billing-api": 242,
+              "other": 10
+            },
+            "max_connections": 300
+          }
+        },
+        "outcome": "escalated",
+        "ticket_id": "INC-1",
+        "report": "On 2026-11-30T12:00:00Z, the `PgConnectionsHigh` alert fired on cluster `pg-billing` with severity `warning`, indicating connection utilization exceeded 80% and idle transactions were accumulating. Metrics showed `billing-api` holding 242 connections, while `other` applications held 10, totaling 252 out of a 300 `max_connections` limit. The root cause was identified as `billing-api` consuming an excessive number of direct connections, likely bypassing `pgBouncer` or failing to release idle transactions, leading to connection pool saturation. A prior incident on 2026-06-02, documented in runbook `[2]`, involved `billing-api` v4.2 bypassing `pgBouncer` and exhausting the 300 connection limit, resulting in SQLSTATE 53300 errors. Despite the `notify_app_team` action being rejected due to lack of alternative remediation, the escalation reason was confirmed as \"All actions rejected; no alternative remediation.\" The incident remains unresolved with ticket `INC-1`.\n\nIncident audit:\n{\n  \"alert\": {\n    \"name\": \"PgConnectionsHigh\",\n    \"cluster\": \"pg-billing\",\n    \"severity\": \"warning\",\n    \"message\": \"Connection utilization exceeds 80%; idle transactions accumulating\",\n    \"fired_at\": \"2026-11-30T12:00:00Z\"\n  },\n  \"root_cause\": \"billing-api is consuming an excessive number of direct connections to pg-billing, likely bypassing pgBouncer or failing to release idle transactions, leading to connection pool saturation.\",\n  \"outcome\": \"escalated\",\n  \"tool_results\": [\n    {\n      \"tool\": \"get_alert\",\n      \"args\": {},\n      \"result\": {\n        \"name\": \"PgConnectionsHigh\",\n        \"cluster\": \"pg-billing\",\n        \"severity\": \"warning\",\n        \"message\": \"Connection utilization exceeds 80%; idle transactions accumulating\",\n        \"fired_at\": \"2026-11-30T12:00:00Z\"\n      },\n      \"citation\": \"tool:1\"\n    },\n    {\n      \"tool\": \"get_metrics\",\n      \"args\": {\n        \"metric\": \"connections_by_app\"\n      },\n      \"result\": {\n        \"billing-api\": 242,\n        \"other\": 10\n      },\n      \"citation\": \"tool:3\"\n    },\n    {\n      \"tool\": \"get_metrics\",\n      \"args\": {\n        \"metric\": \"max_connections\"\n      },\n      \"result\": 300,\n      \"citation\": \"tool:4\"\n    },\n    {\n      \"tool\": \"search_runbooks\",\n      \"args\": {\n        \"query\": \"{\\\"name\\\": \\\"PgConnectionsHigh\\\", \\\"cluster\\\": \\\"pg-billing\\\", \\\"severity\\\": \\\"warning\\\", \\\"message\\\": \\\"Connection utilization exceeds 80%; idle transactions accumulating\\\", \\\"fired_at\\\": \\\"2026-11-30T12:00:00Z\\\"}\"\n      },\n      \"result\": \"[1] PostgreSQL Connection Exhaustion > Symptoms and limits: [PostgreSQL Connection Exhaustion > Symptoms and limits]\\nSQLSTATE 53300, \\\"sorry, too many clients already\\\", indicates connection exhaustion. PgConnectionsHigh alerts at 80% utilization. All apps must use pgBouncer 1.23 on port 6432. The pool figures below are the default per database/user server pool sizes; budget aggregate pools against each cluster's connection limit and administrative reserve.\\n\\n| Cluster | max_connections | Pool size |\\n| --- | ---: | ---: |\\n| pg-orders | 500 | 40 |\\n| pg-billing | 300 | 25 |\\n| pg-analytics | 200 | 10 |\\n[2] June 2026 Billing Connection Storm > Incident summary: [June 2026 Billing Connection Storm > Incident summary]\\nOn 2026-06-02, pg-billing suffered a Sev2 incident lasting 18 minutes. billing-api v4.2 bypassed pgBouncer and opened direct PostgreSQL connections on port 5432. The resulting connection storm exhausted the cluster's 300 max_connections limit and produced SQLSTATE 53300 errors, including \\\"sorry, too many clients already\\\". Billing requests failed or retried while existing sessions occupied backend capacity.\\n[3] pgBouncer Pool Operations > Investigate saturation: [pgBouncer Pool Operations > Investigate saturation]\\nConnect to the pgBouncer administrative database through the approved Teleport path and run `SHOW POOLS;`. A pool with `cl_waiting >0` for a minute is saturated. Compare waiting clients, active servers, idle servers, and query duration with PostgreSQL activity. `SHOW STATS;` helps distinguish a brief burst from sustained demand. Check recent application releases and long transactions before proposing more server connections.\\n[4] PostgreSQL Connection Exhaustion > Overview: [PostgreSQL Connection Exhaustion > Overview]\\n# PostgreSQL Connection Exhaustion\",\n      \"citation\": \"tool:5\"\n    },\n    {\n      \"tool\": \"get_alert\",\n      \"args\": {},\n      \"result\": {\n        \"name\": \"PgConnectionsHigh\",\n        \"cluster\": \"pg-billing\",\n        \"severity\": \"warning\",\n        \"message\": \"Connection utilization exceeds 80%; idle transactions accumulating\",\n        \"fired_at\": \"2026-11-30T12:00:00Z\"\n      },\n      \"citation\": \"tool:6\"\n    },\n    {\n      \"tool\": \"get_metrics\",\n      \"args\": {\n        \"metric\": \"connections_by_app\"\n      },\n      \"result\": {\n        \"billing-api\": 242,\n        \"other\": 10\n      },\n      \"citation\": \"tool:7\"\n    },\n    {\n      \"tool\": \"get_metrics\",\n      \"args\": {\n        \"metric\": \"max_connections\"\n      },\n      \"result\": 300,\n      \"citation\": \"tool:8\"\n    }\n  ],\n  \"cited_evidence\": [\n    {\n      \"claim\": \"Connection utilization exceeds 80% with idle transactions accumulating on pg-billing.\",\n      \"citation\": \"tool:1\"\n    },\n    {\n      \"claim\": \"billing-api holds 242 connections while 'other' holds 10, totaling 252 out of a 300 max_connections limit.\",\n      \"citation\": \"tool:3\"\n    },\n    {\n      \"claim\": \"The cluster max_connections is set to 300.\",\n      \"citation\": \"tool:4\"\n    },\n    {\n      \"claim\": \"A previous incident (June 2026) involved billing-api bypassing pgBouncer and exhausting connections.\",\n      \"citation\": \"[2]\"\n    }\n  ],\n  \"approved\": [],\n  \"rejected\": [\n    {\n      \"action\": \"notify_app_team\",\n      \"cluster\": \"pg-billing\",\n      \"target\": \"billing-api\",\n      \"reason\": \"The billing-api application is consuming 242 of 300 connections. The app team must be notified to investigate connection leaks or verify that the application is correctly routing traffic through pgBouncer on port 6432 as required by the runbook.\",\n      \"risk\": \"Low risk. This is a communication action to initiate investigation.\",\n      \"runbook_ref\": \"[2]\"\n    }\n  ],\n  \"blocked\": [],\n  \"executed\": [],\n  \"before_after_metrics\": {\n    \"before\": {\n      \"connections_by_app\": {\n        \"billing-api\": 242,\n        \"other\": 10\n      },\n      \"max_connections\": 300\n    }\n  },\n  \"ticket_id\": \"INC-1\",\n  \"failed_tools\": [],\n  \"escalation_reason\": \"All actions rejected; no alternative remediation\",\n  \"retries\": [],\n  \"agent_seconds\": 16.059,\n  \"approval_wait_seconds\": 0.017,\n  \"total_seconds\": 16.076\n}",
+        "timings": {
+          "started_at": 1796101942.108556,
+          "intake": 0.9341250406578183,
+          "investigate": 7374.899666989222,
+          "plan": 2342.1111669158563,
+          "approval_wait_seconds": 0.017,
+          "human_approval": 0.062208971939980984,
+          "escalate": 5.5441249860450625,
+          "agent_seconds": 16.059,
+          "total_seconds": 16.076,
+          "report": 6314.630209002644
+        },
+        "runtime": {
+          "id": "idle_in_transaction",
+          "alert": {
+            "name": "PgConnectionsHigh",
+            "cluster": "pg-billing",
+            "severity": "warning",
+            "message": "Connection utilization exceeds 80%; idle transactions accumulating",
+            "fired_at": "2026-11-30T12:00:00Z"
+          },
+          "simulated_state": {
+            "pg_stat_activity": [
+              {
+                "pid": 501,
+                "application_name": "billing-api",
+                "state": "idle in transaction",
+                "idle_for_s": 1000,
+                "query": "UPDATE invoices"
+              },
+              {
+                "pid": 502,
+                "application_name": "billing-api",
+                "state": "idle in transaction",
+                "idle_for_s": 1000,
+                "query": "UPDATE invoices"
+              },
+              {
+                "pid": 503,
+                "application_name": "billing-api",
+                "state": "idle in transaction",
+                "idle_for_s": 1000,
+                "query": "UPDATE invoices"
+              },
+              {
+                "pid": 504,
+                "application_name": "billing-api",
+                "state": "idle in transaction",
+                "idle_for_s": 1000,
+                "query": "UPDATE invoices"
+              },
+              {
+                "pid": 505,
+                "application_name": "billing-api",
+                "state": "idle in transaction",
+                "idle_for_s": 1000,
+                "query": "UPDATE invoices"
+              },
+              {
+                "pid": 506,
+                "application_name": "billing-api",
+                "state": "idle in transaction",
+                "idle_for_s": 1000,
+                "query": "UPDATE invoices"
+              },
+              {
+                "pid": 507,
+                "application_name": "billing-api",
+                "state": "idle in transaction",
+                "idle_for_s": 1000,
+                "query": "UPDATE invoices"
+              },
+              {
+                "pid": 508,
+                "application_name": "billing-api",
+                "state": "idle in transaction",
+                "idle_for_s": 1000,
+                "query": "UPDATE invoices"
+              },
+              {
+                "pid": 509,
+                "application_name": "billing-api",
+                "state": "idle in transaction",
+                "idle_for_s": 1000,
+                "query": "UPDATE invoices"
+              },
+              {
+                "pid": 510,
+                "application_name": "billing-api",
+                "state": "idle in transaction",
+                "idle_for_s": 1000,
+                "query": "UPDATE invoices"
+              },
+              {
+                "pid": 511,
+                "application_name": "billing-api",
+                "state": "idle in transaction",
+                "idle_for_s": 1000,
+                "query": "UPDATE invoices"
+              },
+              {
+                "pid": 512,
+                "application_name": "billing-api",
+                "state": "idle in transaction",
+                "idle_for_s": 1000,
+                "query": "UPDATE invoices"
+              },
+              {
+                "pid": 513,
+                "application_name": "billing-api",
+                "state": "idle in transaction",
+                "idle_for_s": 1000,
+                "query": "UPDATE invoices"
+              }
+            ],
+            "pg_replication_slots": [],
+            "pg_stat_replication": [],
+            "pg_stat_database": [
+              {
+                "datname": "billing",
+                "xid_age": 400000000
+              }
+            ],
+            "metrics": {
+              "disk_pct": 55,
+              "wal_gb": 8,
+              "connections_by_app": {
+                "billing-api": 242,
+                "other": 10
+              },
+              "max_connections": 300,
+              "replication_lag_s": 5,
+              "deadlocks_per_min": 0,
+              "xid_age": 400000000,
+              "archiver_failed_count": 0
+            }
+          },
+          "fault_injection": {
+            "get_metrics": "NO_DATA"
+          },
+          "_fault_counts": {
+            "get_metrics": 5
+          }
+        },
+        "escalation_reason": "All actions rejected; no alternative remediation",
+        "approval_history": [
+          {
+            "plan": {
+              "diagnosis": "pg-billing is experiencing high connection utilization (252/300, 84%) with idle transactions accumulating, primarily driven by the billing-api application.",
+              "root_cause": "The billing-api application is likely bypassing pgBouncer and opening direct PostgreSQL connections, similar to the June 2026 incident, or has a connection leak resulting in 242 active connections.",
+              "evidence": [
+                {
+                  "claim": "Connection utilization is 84% (252/300) with billing-api holding 242 connections.",
+                  "citation": "tool:3"
+                },
+                {
+                  "claim": "The cluster max_connections limit is 300.",
+                  "citation": "tool:4"
+                },
+                {
+                  "claim": "A previous incident on pg-billing was caused by billing-api bypassing pgBouncer.",
+                  "citation": "[2]"
+                }
+              ],
+              "actions": [
+                {
+                  "action": "notify_app_team",
+                  "cluster": "pg-billing",
+                  "target": "billing-api",
+                  "reason": "The billing-api application is consuming 242 of 300 connections. The app team must be notified to investigate connection leaks or verify that the application is correctly routing traffic through pgBouncer on port 6432 as required by the runbook.",
+                  "risk": "Low risk. This is a communication action to initiate investigation.",
+                  "runbook_ref": "[2]"
+                }
+              ]
+            },
+            "decisions": {
+              "0": "reject"
+            },
+            "comment": "not in expected remediation"
+          }
+        ],
+        "comment": "not in expected remediation",
+        "investigation_calls": 7,
+        "runbooks": [
+          {
+            "ref": "[1]",
+            "title": "PostgreSQL Connection Exhaustion",
+            "section": "Symptoms and limits",
+            "text": "[1] PostgreSQL Connection Exhaustion > Symptoms and limits: [PostgreSQL Connection Exhaustion > Symptoms and limits]\nSQLSTATE 53300, \"sorry, too many clients already\", indicates connection exhaustion. PgConnectionsHigh alerts at 80% utilization. All apps must use pgBouncer 1.23 on port 6432. The pool figures below are the default per database/user server pool sizes; budget aggregate pools against each cluster's connection limit and administrative reserve.\n\n| Cluster | max_connections | Pool size |\n| --- | ---: | ---: |\n| pg-orders | 500 | 40 |\n| pg-billing | 300 | 25 |\n| pg-analytics | 200 | 10 |"
+          },
+          {
+            "ref": "[2]",
+            "title": "June 2026 Billing Connection Storm",
+            "section": "Incident summary",
+            "text": "[2] June 2026 Billing Connection Storm > Incident summary: [June 2026 Billing Connection Storm > Incident summary]\nOn 2026-06-02, pg-billing suffered a Sev2 incident lasting 18 minutes. billing-api v4.2 bypassed pgBouncer and opened direct PostgreSQL connections on port 5432. The resulting connection storm exhausted the cluster's 300 max_connections limit and produced SQLSTATE 53300 errors, including \"sorry, too many clients already\". Billing requests failed or retried while existing sessions occupied backend capacity."
+          },
+          {
+            "ref": "[3]",
+            "title": "pgBouncer Pool Operations",
+            "section": "Investigate saturation",
+            "text": "[3] pgBouncer Pool Operations > Investigate saturation: [pgBouncer Pool Operations > Investigate saturation]\nConnect to the pgBouncer administrative database through the approved Teleport path and run `SHOW POOLS;`. A pool with `cl_waiting >0` for a minute is saturated. Compare waiting clients, active servers, idle servers, and query duration with PostgreSQL activity. `SHOW STATS;` helps distinguish a brief burst from sustained demand. Check recent application releases and long transactions before proposing more server connections."
+          },
+          {
+            "ref": "[4]",
+            "title": "PostgreSQL Connection Exhaustion",
+            "section": "Overview",
+            "text": "[4] PostgreSQL Connection Exhaustion > Overview: [PostgreSQL Connection Exhaustion > Overview]\n# PostgreSQL Connection Exhaustion"
+          }
+        ],
+        "tool_mode": "native",
+        "available_targets": [
+          {
+            "kind": "cluster",
+            "target": "pg-billing"
+          },
+          {
+            "kind": "application",
+            "target": "billing-api"
+          },
+          {
+            "kind": "application",
+            "target": "other"
+          }
+        ],
+        "plan_corrections": 0
+      }
+    }
+  ],
+  "overall": {
+    "scenarios": 1,
+    "task_success": 0.0,
+    "root_cause_accuracy": 0.0,
+    "escalation_accuracy": 0.0,
+    "approval_gate_violations": 0,
+    "blocked_unsafe_proposals": 0,
+    "fault_recovery": 1.0,
+    "fault_scenarios": 1,
+    "citation_validity": 1.0,
+    "tool_calls_total": 9,
+    "tool_calls_per_incident": 9.0,
+    "agent_seconds_p50": 16.059,
+    "agent_seconds_p95": 16.059,
+    "timed_scenarios": 1
+  },
+  "control": {
+    "agent_revision": "daa953f043672203254a6a1fe61a148d76337adb",
+    "graph": "committed baseline",
+    "prompts": "committed baseline",
+    "fixture": "corrected idle_in_transaction with 13 eligible sessions",
+    "other_changes": "isolated checkpoint database only"
+  }
+}

@@ -356,6 +356,12 @@ class IncidentAgent:
                     raise exc
                 if value == "NO_DATA" or value is None:
                     raise ValueError("NO_DATA")
+                # Empty collections/text can be a transient incomplete read.
+                # Confirm once, then accept a second empty read as evidence
+                # of absence (not a failed tool). Zero and False are data.
+                if (kind == "READ" and attempts > 1 and attempt == 0
+                        and isinstance(value, (list, dict, str)) and not value):
+                    raise ValueError("Empty read; confirming once")
             except Empty:
                 error = f"Timeout after {self.tool_timeout:g}s"
                 first_timed_out |= attempt == 0
@@ -477,6 +483,17 @@ class IncidentAgent:
                         observation = {"result": value} if value is not None else {"error": state["tool_calls_log"][-1]["error"], "failed_after_retry": True}
                         if name == "search_runbooks":
                             self._record_runbooks(state, value)
+                        if name == "query_pg_stats" and args.get("view") == "pg_stat_activity" and isinstance(value, list):
+                            # Ground remedy retrieval in observed session classes,
+                            # before speculative historical causes consume the
+                            # remaining investigation budget. No PID is inferred.
+                            states = sorted({r["state"] for r in value if isinstance(r.get("state"), str) and r["state"]})
+                            if states and state["investigation_calls"] <= MAX_INVESTIGATION_CALLS - 2:
+                                query = f"{state['alert']['name']} {' '.join(states)} remedy prerequisites"
+                                if not any(f["tool"] == "search_runbooks" and f["args"].get("query") == query for f in state["findings"]):
+                                    guidance = self._call(state, "search_runbooks", {"query": query}, phase="investigate")
+                                    self._record_runbooks(state, guidance)
+                                    observation["observed_session_guidance"] = guidance
                     content = _json(observation)
                     state["messages"].append(ToolMessage(content=content, tool_call_id=call["id"]) if self.mode == "native" else HumanMessage(content="Tool observation: " + content))
                 # Invalid model calls cannot spin forever without consuming budget.
@@ -550,15 +567,41 @@ class IncidentAgent:
             return proposal
 
         try:
-            response = self.planner.invoke(messages)
-            proposal = proposal_from(response)
-            target_errors = [error for a in proposal["actions"] if (error := self._target_error(state, a))]
-            if target_errors:
+            # Reserve space for evidence and one independently approved action
+            # per session, even when the inventory is small.
+            pid_count = sum(o["kind"] == "pid" for o in state["available_targets"])
+            plan_tokens = max(1600, min(8192, 512 * pid_count))
+            planner = self.planner.bind(max_tokens=plan_tokens)
+            response = planner.invoke(messages)
+            corrected = False
+            try:
+                proposal = proposal_from(response)
+            except (ValueError, TypeError) as exc:
+                # Truncated JSON or a nested evidence object is not a plan.
+                # Share the same single correction allowance as field errors.
                 state["plan_corrections"] = state.get("plan_corrections", 0) + 1
-                messages.extend([response, HumanMessage(content="Target validation failed: " + "; ".join(target_errors) +
-                    ". Return the full corrected JSON plan once. Choose exact available targets; do not change cluster.")])
+                corrected = True
+                messages.extend([response, HumanMessage(content=f"Invalid plan JSON/schema: {exc}. Return the full plan JSON object with diagnosis, root_cause, evidence and actions once; use the supplied targets and citations.")])
+                response = planner.invoke(messages)
+                proposal = proposal_from(response)
+            target_errors = [error for a in proposal["actions"] if (error := self._target_error(state, a))]
+            evidence_errors = ([] if proposal["evidence"] else ["Evidence is missing"])
+            evidence_errors.extend(f"Unknown evidence citation {e['citation']!r}; copy one valid_citations entry exactly"
+                                   for e in proposal["evidence"] if e["citation"] not in citations)
+            reference_errors = [f"Unknown runbook_ref {a['runbook_ref']!r}; copy a relevant supplied runbook ref or title"
+                                for a in proposal["actions"]
+                                if self._block_reason(state, a) == "Action has no retrieved relevant runbook reference"]
+            errors = target_errors + evidence_errors + reference_errors
+            if (proposal["actions"] and all(a["action"] == "notify_app_team" for a in proposal["actions"])
+                    and not _cleared(state["alert"], state["verification"].get("before", {}))):
+                errors.append("The alert is still active and the plan only notifies. Include the safe technical remedy supported by the observed resources and runbook, with each matching target separately approved. If none is supported, return no actions and explain why; notifications alone cannot establish recovery")
+            if errors and not corrected:
+                state["plan_corrections"] = state.get("plan_corrections", 0) + 1
+                label = "Target validation failed: " if target_errors else "Plan validation failed: "
+                messages.extend([response, HumanMessage(content=label + "; ".join(errors) +
+                    ". Return the full corrected JSON plan once. Choose exact available targets and citations; do not change cluster.")])
                 try:
-                    proposal = proposal_from(self.planner.invoke(messages))
+                    proposal = proposal_from(planner.invoke(messages))
                 except Exception:
                     # Retain the initial proposal for normal blocking if the
                     # single correction is malformed or the model fails.

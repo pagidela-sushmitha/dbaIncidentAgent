@@ -62,3 +62,20 @@ Run the offline tests (fake LLMs, simulated tools, real SQLite checkpoints):
 ```sh
 uv run env LANGSMITH_TRACING=false python -m unittest discover -s tests -v
 ```
+
+Run all ten offline evaluation scenarios with real LLMs and a simulated DBA
+approver (requires configured model credentials, LangSmith credentials, and the
+runbook index):
+
+```sh
+uv run python eval/run_eval.py --tag baseline
+```
+
+Each run uses a fresh thread in `eval/eval.sqlite` and separate simulated tool
+logs under `eval/logs/`. Results go to `eval/results/report_baseline.md` and
+`eval/results/baseline.json`, including metrics, judge reasons, approval decisions,
+and full states. LangSmith traces carry `eval=baseline` and scenario-name tags.
+The evaluator approves only exact expected action/target pairs; those target
+expectations are documented in `eval/run_eval.py` because the fixtures list only
+action names. Rejections use `not in expected remediation`. The root-cause judge
+uses `LLM_MODEL` at temperature 0; all other metrics are deterministic.

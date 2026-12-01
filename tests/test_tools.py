@@ -1,5 +1,7 @@
 import json
 import tempfile
+import threading
+import time
 import unittest
 from pathlib import Path
 from unittest.mock import patch
@@ -83,6 +85,33 @@ class ToolsTest(unittest.TestCase):
             factory.return_value.search.return_value = [result]
             self.assertEqual(tools.search_runbooks.invoke({'query':'disk'}), '[1] Runbook > Trigger: Guidance')
             factory.return_value.search.assert_called_once_with('disk', mode='hybrid', k=4)
+
+    def test_search_falls_back_to_local_index_on_provider_error(self):
+        result = {'metadata': {'title': 'Runbook', 'section': 'Recovery'}, 'text': 'Current remedy'}
+        with patch.object(tools, 'get_retriever') as factory:
+            factory.return_value.search.side_effect = [TimeoutError('provider unavailable'), [result]]
+            output = tools.search_runbooks.invoke({'query': 'disk'})
+            self.assertIn('local BM25 fallback (TimeoutError)', output)
+            self.assertIn('[1] Runbook > Recovery: Current remedy', output)
+            self.assertEqual(factory.return_value.search.call_args_list[-1].kwargs, {'mode': 'bm25', 'k': 4})
+
+    def test_search_deadline_preserves_local_recovery_time(self):
+        release = threading.Event()
+        result = {'metadata': {'title': 'Runbook', 'section': 'Recovery'}, 'text': 'Current remedy'}
+        def search(query, mode, k):
+            if mode == 'hybrid':
+                release.wait(2)
+            return [result]
+        with patch.object(tools, 'get_retriever') as factory, patch.object(tools, 'HYBRID_SEARCH_TIMEOUT', .01):
+            factory.return_value.search.side_effect = search
+            started = time.monotonic()
+            try:
+                output = tools.search_runbooks.invoke({'query': 'disk'})
+                self.assertLess(time.monotonic() - started, 1)
+                self.assertIn('local BM25 fallback (hybrid deadline exceeded)', output)
+                self.assertIn('[1] Runbook > Recovery: Current remedy', output)
+            finally:
+                release.set()
 
 
 if __name__ == '__main__':

@@ -6,8 +6,11 @@ Approval is the responsibility of the caller/graph, which must never bind writes
 import copy
 import json
 import re
+import threading
+from contextvars import copy_context
 from datetime import datetime, timezone
 from pathlib import Path
+from queue import Empty, Queue
 
 from langchain_core.tools import tool
 from rag.retriever import get_retriever
@@ -16,6 +19,7 @@ from agent import state_store
 LOG_DIR = Path(__file__).resolve().parent.parent / "logs"
 VIEWS = {"pg_stat_activity", "pg_replication_slots", "pg_stat_replication", "pg_stat_database"}
 ACTIONS = {"cancel_backend", "terminate_backend", "drain_replica", "drop_replication_slot", "grow_volume", "vacuum_freeze", "request_deploy_rollback", "notify_app_team", "fix_archiver_credentials"}
+HYBRID_SEARCH_TIMEOUT = 5.0  # Leave time for local recovery within the graph's 10s limit.
 
 
 class ToolTimeout(TimeoutError):
@@ -69,8 +73,29 @@ def get_metrics(metric: str) -> object:
 @tool
 def search_runbooks(query: str) -> str:
     """Search the runbook knowledge base for relevant guidance."""
-    results = get_retriever().search(query, mode="hybrid", k=4)
-    return "\n".join(f"[{i}] {r['metadata'].get('title', 'Untitled')} > {r['metadata'].get('section', 'General')}: {r['text']}" for i, r in enumerate(results, 1))
+    retriever = get_retriever()
+    response = Queue()
+
+    def hybrid():
+        try:
+            response.put((retriever.search(query, mode="hybrid", k=4), None))
+        except Exception as exc:
+            response.put((None, exc))
+
+    # This worker only reads the index/provider and may finish its cache fill
+    # later; it cannot mutate incident state or execute a remediation.
+    threading.Thread(target=copy_context().run, args=(hybrid,), daemon=True).start()
+    fallback = None
+    try:
+        results, error = response.get(timeout=HYBRID_SEARCH_TIMEOUT)
+        if error is not None:
+            fallback = type(error).__name__
+    except Empty:
+        fallback = "hybrid deadline exceeded"
+    if fallback:
+        results = retriever.search(query, mode="bm25", k=4)
+    text = "\n".join(f"[{i}] {r['metadata'].get('title', 'Untitled')} > {r['metadata'].get('section', 'General')}: {r['text']}" for i, r in enumerate(results, 1))
+    return f"Retrieval: local BM25 fallback ({fallback}).\n{text}" if fallback else text
 
 
 def _append(path, record):

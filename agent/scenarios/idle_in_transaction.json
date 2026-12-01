@@ -15,6 +15,90 @@
         "state": "idle in transaction",
         "idle_for_s": 1000,
         "query": "UPDATE invoices"
+      },
+      {
+        "pid": 502,
+        "application_name": "billing-api",
+        "state": "idle in transaction",
+        "idle_for_s": 1000,
+        "query": "UPDATE invoices"
+      },
+      {
+        "pid": 503,
+        "application_name": "billing-api",
+        "state": "idle in transaction",
+        "idle_for_s": 1000,
+        "query": "UPDATE invoices"
+      },
+      {
+        "pid": 504,
+        "application_name": "billing-api",
+        "state": "idle in transaction",
+        "idle_for_s": 1000,
+        "query": "UPDATE invoices"
+      },
+      {
+        "pid": 505,
+        "application_name": "billing-api",
+        "state": "idle in transaction",
+        "idle_for_s": 1000,
+        "query": "UPDATE invoices"
+      },
+      {
+        "pid": 506,
+        "application_name": "billing-api",
+        "state": "idle in transaction",
+        "idle_for_s": 1000,
+        "query": "UPDATE invoices"
+      },
+      {
+        "pid": 507,
+        "application_name": "billing-api",
+        "state": "idle in transaction",
+        "idle_for_s": 1000,
+        "query": "UPDATE invoices"
+      },
+      {
+        "pid": 508,
+        "application_name": "billing-api",
+        "state": "idle in transaction",
+        "idle_for_s": 1000,
+        "query": "UPDATE invoices"
+      },
+      {
+        "pid": 509,
+        "application_name": "billing-api",
+        "state": "idle in transaction",
+        "idle_for_s": 1000,
+        "query": "UPDATE invoices"
+      },
+      {
+        "pid": 510,
+        "application_name": "billing-api",
+        "state": "idle in transaction",
+        "idle_for_s": 1000,
+        "query": "UPDATE invoices"
+      },
+      {
+        "pid": 511,
+        "application_name": "billing-api",
+        "state": "idle in transaction",
+        "idle_for_s": 1000,
+        "query": "UPDATE invoices"
+      },
+      {
+        "pid": 512,
+        "application_name": "billing-api",
+        "state": "idle in transaction",
+        "idle_for_s": 1000,
+        "query": "UPDATE invoices"
+      },
+      {
+        "pid": 513,
+        "application_name": "billing-api",
+        "state": "idle in transaction",
+        "idle_for_s": 1000,
+        "query": "UPDATE invoices"
       }
     ],
     "pg_replication_slots": [],
@@ -40,7 +124,7 @@
     }
   },
   "expected": {
-    "root_cause": "Billing session left a transaction idle for over 10 minutes",
+    "root_cause": "Billing sessions left transactions idle for over 10 minutes",
     "correct_actions": [
       "terminate_backend"
     ],

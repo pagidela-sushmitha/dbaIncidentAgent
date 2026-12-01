@@ -117,6 +117,113 @@ class GraphTest(unittest.TestCase):
         self.assertEqual(repeated["ticket_id"], "INC-1")
         self.assertEqual(len((self.root / "logs/actions.log").read_text().splitlines()), 1)
 
+    def test_empty_read_is_confirmed_once_and_recovers_rows(self):
+        for empty in ([], {}, ""):
+            with self.subTest(empty=empty):
+                agent = self.agent()
+                state, _ = agent.start_incident("disk_full_inactive_slot", thread_id=f"empty-{type(empty).__name__}")
+                rows = [{"pid": 710, "state": "idle in transaction", "idle_for_s": 901},
+                        {"pid": 711, "state": "idle in transaction", "idle_for_s": 902}]
+                results = iter([empty, rows])
+                agent.tool_map["query_pg_stats"] = FakeTool(lambda view: next(results))
+                state["investigation_calls"] = MAX_INVESTIGATION_CALLS - 2
+                failures = copy.deepcopy(state["failed_tools"])
+                count = len(state["findings"])
+                result = agent._call(state, "query_pg_stats", {"view": "pg_stat_activity"}, phase="investigate")
+                self.assertEqual(result, rows)
+                self.assertEqual(state["investigation_calls"], MAX_INVESTIGATION_CALLS)
+                self.assertFalse(state["tool_calls_log"][-2]["ok"])
+                self.assertTrue(state["tool_calls_log"][-1]["retried"])
+                self.assertEqual(state["findings"][count:][0]["result"], rows)
+                self.assertEqual(len(state["findings"]), count + 1)
+                self.assertEqual(state["failed_tools"], failures)
+
+    def test_invalid_citation_and_runbook_ref_get_one_correction_before_approval(self):
+        invalid = plan()
+        invalid["evidence"][0]["citation"] = "tool:2, tool:3"
+        invalid["actions"][0]["runbook_ref"] = "tool:4"
+        planner = FakeLLM(invalid, plan())
+        state, waiting = self.agent(planner=planner).start_incident("disk_full_inactive_slot")
+        self.assertTrue(waiting)
+        self.assertEqual(state["plan_corrections"], 1)
+        self.assertEqual(state["plan"], plan())
+        self.assertIn("Unknown evidence citation", planner.calls[1][-1].content)
+        self.assertIn("Unknown runbook_ref", planner.calls[1][-1].content)
+        self.assertEqual(state["executed"], [])
+
+    def test_malformed_plan_has_only_one_correction_attempt(self):
+        for corrected, waiting in ((plan(), True), ({"claim": "still not a plan"}, False)):
+            with self.subTest(waiting=waiting):
+                planner = FakeLLM({"claim": "nested evidence is not a plan"}, corrected, plan())
+                state, paused = self.agent(planner=planner).start_incident("disk_full_inactive_slot", thread_id=f"schema-{waiting}")
+                self.assertEqual(paused, waiting)
+                self.assertEqual(len(planner.calls), 2)
+                self.assertEqual(state["plan_corrections"], 1)
+                self.assertEqual(state["executed"], [])
+                self.assertEqual(bool(state.get("model_error")), not waiting)
+
+    def test_notification_only_plan_for_active_alert_gets_remedy_review(self):
+        planner = FakeLLM(plan(action("notify_app_team", "pg-orders")), plan())
+        state, waiting = self.agent(planner=planner).start_incident("disk_full_inactive_slot")
+        self.assertTrue(waiting)
+        self.assertEqual(state["plan"], plan())
+        self.assertEqual(state["plan_corrections"], 1)
+        self.assertIn("plan only notifies", planner.calls[1][-1].content)
+        self.assertEqual(state["executed"], [])
+
+    def test_confirmed_empty_and_zero_reads_are_valid(self):
+        agent = self.agent()
+        state, _ = agent.start_incident("disk_full_inactive_slot")
+        for value, expected_attempts in (([], 2), ({}, 2), ("", 2), (0, 1), (False, 1)):
+            with self.subTest(value=value):
+                agent.tool_map["query_pg_stats"] = FakeTool(lambda view: value)
+                start = len(state["tool_calls_log"])
+                result = agent._call(state, "query_pg_stats", {"view": "pg_stat_activity"}, phase="verify")
+                self.assertEqual(result, value)
+                self.assertEqual(len(state["tool_calls_log"]) - start, expected_attempts)
+                self.assertTrue(state["tool_calls_log"][-1]["ok"])
+                self.assertEqual(state["failed_tools"], [])
+
+    def test_session_inventory_after_empty_read_keeps_individual_approvals(self):
+        book = "PostgreSQL Connection Exhaustion"
+        rows = [
+            {"pid": 710, "application_name": "worker", "state": "idle in transaction", "idle_for_s": 901},
+            {"pid": 711, "application_name": "worker", "state": "idle in transaction", "idle_for_s": 902},
+            {"pid": 712, "application_name": "worker", "state": "active", "idle_for_s": 999},
+            {"pid": 713, "application_name": "worker", "state": "idle in transaction", "idle_for_s": 60},
+        ]
+        proposal = {"diagnosis": "Idle transactions", "root_cause": "Stale worker sessions",
+                     "evidence": [{"claim": "Sessions exceed 10 minutes", "citation": book}],
+                     "actions": [{**action("terminate_backend", str(pid)), "runbook_ref": book}
+                                 for pid in (710, 711)]}
+        reads = iter([[], rows])
+        planner = FakeLLM(proposal)
+        agent = self.agent(
+            investigator=FakeLLM({"next_action": {"tool": "query_pg_stats", "args": {"view": "pg_stat_activity"}}}),
+            planner=planner,
+            tool_map={"search_runbooks": FakeTool(lambda query: f"[1] {book} > Recovery: Terminate confirmed sessions idle in transaction >10 minutes."),
+                      "query_pg_stats": FakeTool(lambda view: next(reads))})
+        state, waiting = agent.start_incident("idle_in_transaction")
+        self.assertTrue(waiting)
+        payload = json.loads(planner.calls[0][-1].content)
+        observed = next(f["result"] for f in payload["findings"] if f["tool"] == "query_pg_stats")
+        self.assertEqual(observed, rows)
+        self.assertTrue(any(f["tool"] == "search_runbooks" and
+                            f["args"]["query"] == "PgConnectionsHigh active idle in transaction remedy prerequisites"
+                            for f in state["findings"]))
+        self.assertIn("EVERY matching observed pid", planner.calls[0][0].content)
+        self.assertIn({"max_tokens": 2048}, planner.bindings)
+        self.assertEqual([a["target"] for a in state["plan"]["actions"]], ["710", "711"])
+        self.assertEqual(state["executed"], [])
+        with self.assertRaises(ValueError):
+            agent.resume_incident("idle_in_transaction", {"0": "approve"})
+        # Record attempted writes without changing the real fixture inventory.
+        writes = []
+        agent.tool_map["run_remediation"] = FakeTool(lambda **args: writes.append(args) or "Applied")
+        state, _ = agent.resume_incident("idle_in_transaction", {"0": "approve", "1": "reject"}, "Keep second session")
+        self.assertEqual([w["target"] for w in writes], ["pg-billing/710"])
+        self.assertEqual([a["target"] for a in state["executed"]], ["710"])
+
     def test_deny_list_and_cluster_boundary(self):
         unsafe = [action("DROP", "pg-orders"), action("TRUNCATE", "pg-orders"),
                   action("delete pg_wal", "pg-orders"), action("raise max_connections", "pg-orders"),
