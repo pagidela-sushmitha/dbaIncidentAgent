@@ -1,0 +1,12 @@
+.env
+.venv
+index/
+__pycache__/
+*.sqlite
+logs/
+.env
+.venv
+index/
+__pycache__/
+*.sqlite
+logs/
