@@ -28,7 +28,7 @@ uv · LangChain + LangGraph (interrupts, SQLite checkpointer) · Nebius Token Fa
 ## Status
 - [x] Setup + reused Week 2 knowledge base
 - [ ] Tools + 10 scenarios
-- [ ] Agent graph (approval gate, retries, escalation)
+- [x] Agent graph (approval gate, retries, escalation)
 - [ ] Streamlit app
 - [ ] Eval
 - [ ] README, doc, video

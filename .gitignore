@@ -3,6 +3,8 @@
 index/
 __pycache__/
 *.sqlite
+*.sqlite-shm
+*.sqlite-wal
 logs/
 .env
 .venv

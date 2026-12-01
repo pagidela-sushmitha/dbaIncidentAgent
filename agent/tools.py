@@ -53,7 +53,12 @@ def query_pg_stats(view: str) -> list[dict]:
 @tool
 def get_metrics(metric: str) -> object:
     """Read a named simulated metric; may return NO_DATA on a transient fault."""
-    metrics = state_store.current()["simulated_state"]["metrics"]
+    sim = state_store.current()["simulated_state"]
+    metrics = sim["metrics"]
+    if metric == "archiver_healthy" and metric in sim:
+        if _fault("get_metrics"):
+            return "NO_DATA"
+        return sim[metric]
     if metric not in metrics:
         raise ValueError("Unknown metric")
     if _fault("get_metrics"):

@@ -20,6 +20,12 @@ NEBIUS_BASE_URL = os.getenv(
 EMBED_MODEL = os.getenv("EMBED_MODEL", "").strip()
 LLM_MODEL = os.getenv("LLM_MODEL", "").strip()
 FAST_LLM_MODEL = os.getenv("FAST_LLM_MODEL", "").strip()
+missing_models = [name for name, value in (
+    ("LLM_MODEL", LLM_MODEL),
+    ("FAST_LLM_MODEL", FAST_LLM_MODEL),
+) if not value]
+if missing_models:
+    raise RuntimeError(f"Missing required model settings in .env: {', '.join(missing_models)}")
 LANGSMITH_TRACING = os.getenv("LANGSMITH_TRACING", "false").strip().lower()
 LANGSMITH_API_KEY = os.getenv("LANGSMITH_API_KEY", "").strip()
 LANGSMITH_PROJECT = os.getenv("LANGSMITH_PROJECT", "dba-incident-agent").strip() or "dba-incident-agent"

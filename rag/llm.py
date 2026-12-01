@@ -43,4 +43,8 @@ def _get_llm(fast: bool) -> ChatOpenAI:
         api_key=config.NEBIUS_API_KEY,
         temperature=0,
         timeout=60,
+        # Keep the response budgets available for tool arguments / final JSON.
+        # This provider option was verified by the native probe; it is not
+        # coupled to a model name. Parsing also strips returned thinking text.
+        extra_body={"chat_template_kwargs": {"enable_thinking": False}},
     )
